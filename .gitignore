@@ -1,0 +1,5 @@
+# Host private key: never commit it
+host_ed25519
+
+# Build output
+*.exe
