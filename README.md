@@ -1,5 +1,7 @@
 # SSH Honeypot
 
+[![CI](https://github.com/bartvla/ssh-honeypot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bartvla/ssh-honeypot/actions/workflows/ci.yml)
+
 A low-interaction SSH honeypot written in Go. It looks like a stock
 Ubuntu OpenSSH server, completes a real SSH handshake, logs every
 login attempt as structured JSON, and lets nobody in.
@@ -8,9 +10,9 @@ The aim is to collect data on automated SSH attacks safely: who
 connects, which credentials and keys they try, and which clients they
 use.
 
-> **Status: active development.** Credential capture, connection
-> limits and configuration work. Deployment tooling, the fake shell and
-> analysis are on the [roadmap](#roadmap).
+> **Status: active development.** Credential capture, the Docker image
+> and CI work. Server provisioning, the fake shell and analysis are on
+> the [roadmap](#roadmap).
 
 ## Features
 
@@ -45,7 +47,7 @@ use.
 
 ## Requirements
 
-- Go 1.27 or newer
+- Go 1.27 or newer, or just Docker (see [Docker](#docker))
 - Any OpenSSH client for testing (built into Linux, macOS and Windows 10+)
 
 ## Quick start
@@ -65,6 +67,34 @@ To build a binary instead:
 go build -o honeypot .
 ./honeypot -log-file honeypot.log
 ```
+
+## Docker
+
+```sh
+docker build -t honeypot .
+docker run -d --name honeypot \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --memory 128m --pids-limit 64 \
+  -v honeypot-data:/data \
+  -p 127.0.0.1:2222:2222 \
+  honeypot
+docker logs -f honeypot
+```
+
+- **Small and minimal.** The image is about 8 MB: a static binary on
+  [distroless](https://github.com/GoogleContainerTools/distroless),
+  with no shell or package manager.
+- **Locked down.** It runs as user 65532, and needs no capabilities and
+  no writable filesystem apart from `/data`.
+- **Keep the `/data` volume.** It holds the host key. Without it, the
+  server fingerprint changes whenever the container is recreated.
+- **Mind the `-p` address.** Inside the container the honeypot listens
+  on all interfaces, so `-p` alone decides who can reach it. Without
+  `127.0.0.1:` the port is open to your whole network.
+
+Every push to `main` that passes CI publishes the image for `amd64` and
+`arm64` as `ghcr.io/bartvla/ssh-honeypot`, tagged `latest` and
+`sha-<commit>`.
 
 ## Trying it out
 
@@ -134,6 +164,29 @@ behaviour against real SSH clients:
 - the per-IP limit, the handshake timeout and shutdown;
 - host key persistence and configuration parsing.
 
+The smoke test runs the Docker image with the restrictions shown above
+and checks it with the OpenSSH client:
+
+```sh
+bash scripts/smoke-test.sh honeypot
+```
+
+### Continuous integration
+
+GitHub Actions runs these jobs on every pull request and push to
+`main`:
+
+| Job               | What it checks                                                    |
+|-------------------|-------------------------------------------------------------------|
+| `test`            | Tidy modules, `go vet`, tests with the race detector              |
+| `lint`            | `golangci-lint`, including security checks (`gosec`)              |
+| `vulnerabilities` | Known vulnerabilities in the code and dependencies (`govulncheck`) |
+| `image`           | Image build, smoke test, Trivy scan                               |
+| `publish`         | Pushes the image with an SBOM and provenance (`main` only, after all other jobs pass) |
+
+Actions and base images are pinned by hash, and Dependabot proposes
+updates. Only `publish` gets a token that can write packages.
+
 ## Project layout
 
 ```
@@ -144,7 +197,10 @@ behaviour against real SSH clients:
 ├── server.go       # accept loop, connection limits, sessions, shutdown
 ├── auth.go         # SSH server config and credential logging
 ├── hostkey.go      # host key loading and generation
-└── *_test.go       # tests
+├── *_test.go       # tests
+├── Dockerfile      # multi-stage build of the non-root image
+├── scripts/        # smoke test for the Docker image
+└── .github/        # CI workflow and Dependabot config
 ```
 
 `host_ed25519` (the private key), log files and build output are
@@ -178,8 +234,9 @@ the internet:
 - **Don't publish logs that contain credentials.** Attackers sometimes
   type real passwords they've stolen elsewhere.
 
-By default the honeypot listens only on `127.0.0.1`, so it can't be
-reached from outside until you change that on purpose.
+By default the binary listens only on `127.0.0.1`, so it can't be
+reached from outside until you change that on purpose. The Docker image
+listens on all interfaces and relies on the `-p` address instead.
 
 Only deploy it on infrastructure you own or are authorised to use, and
 check the laws on collecting network data where you are.
@@ -190,9 +247,8 @@ check the laws on collecting network data where you are.
 - [x] SSH handshake with persistent host key and realistic banner
 - [x] Credential capture: passwords and public keys, JSON logs with session IDs, tests
 - [x] Robustness: connection limits, timeouts, log rotation, graceful shutdown, flag/env config
+- [x] Packaging: non-root Docker image, GitHub Actions CI (test, lint, scan, build and push)
 - [ ] Deployment:
-  - non-root Docker image;
-  - GitHub Actions CI (test, lint, build and push the image);
   - VPS provisioned with Terraform/Ansible;
   - 22 → 2222 redirect and blocked outbound traffic;
   - log shipping and monitoring.

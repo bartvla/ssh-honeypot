@@ -115,7 +115,11 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		)
 	}()
 
-	conn.SetDeadline(time.Now().Add(s.cfg.HandshakeTimeout))
+	// Without a deadline a silent client could hold its slot forever.
+	if err := conn.SetDeadline(time.Now().Add(s.cfg.HandshakeTimeout)); err != nil {
+		reason = "set deadline: " + err.Error()
+		return
+	}
 	sconn, _, _, err := ssh.NewServerConn(conn, s.sshConfig(log))
 	if err != nil {
 		// The normal ending: every login is rejected, so the client gives up,

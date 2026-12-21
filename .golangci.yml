@@ -1,0 +1,28 @@
+version: "2"
+
+linters:
+  # On top of the default set (errcheck, govet, ineffassign, staticcheck, unused).
+  enable:
+    - errorlint
+    - gosec
+    - misspell
+    - revive
+  settings:
+    gosec:
+      excludes:
+        - G104 # unchecked errors: errcheck already covers this
+        - G304 # file path from a variable: the host key path is our own config
+  exclusions:
+    presets:
+      # Don't demand error checks on Close() and similar best-effort calls.
+      - std-error-handling
+    rules:
+      # Tests ignore some errors on purpose and accept any host key.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
+
+formatters:
+  enable:
+    - gofmt

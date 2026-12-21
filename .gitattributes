@@ -1,0 +1,3 @@
+# Use LF line endings everywhere, also when checked out on Windows: shell
+# scripts break with CRLF, and gofmt reports CRLF files as unformatted.
+* text=auto eol=lf

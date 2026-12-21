@@ -7,9 +7,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -257,7 +259,7 @@ func expectClosed(t *testing.T, conn net.Conn) {
 	if n != 0 || err == nil {
 		t.Fatalf("expected the connection to be closed, read %d bytes, err %v", n, err)
 	}
-	if ne, ok := err.(net.Error); ok && ne.Timeout() {
+	if errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatal("connection is still open")
 	}
 }
@@ -302,10 +304,8 @@ func TestHandshakeTimeoutClosesIdleConnection(t *testing.T) {
 
 	// Never send our version line; the server must hang up on its own.
 	conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-	if _, err := io.Copy(io.Discard, conn); err != nil {
-		if ne, ok := err.(net.Error); ok && ne.Timeout() {
-			t.Fatal("server kept an idle connection open past the handshake timeout")
-		}
+	if _, err := io.Copy(io.Discard, conn); errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal("server kept an idle connection open past the handshake timeout")
 	}
 }
 

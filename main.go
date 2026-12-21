@@ -1,3 +1,5 @@
+// Command honeypot runs a fake SSH server that logs every login attempt and
+// lets nobody in.
 package main
 
 import (
@@ -28,7 +30,7 @@ func run() error {
 	}
 
 	logger, closeLog := newLogger(cfg.LogFile)
-	defer closeLog()
+	defer func() { _ = closeLog() }()
 	slog.SetDefault(logger)
 
 	hostKey, err := loadOrCreateHostKey(cfg.HostKeyPath)
