@@ -1,5 +1,10 @@
 # Host private key: never commit it
 host_ed25519
 
+# Logs (they contain captured credentials)
+*.log
+*.log.gz
+
 # Build output
 *.exe
+/honeypot
